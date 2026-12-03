@@ -14,7 +14,7 @@ Resume development from verified state, without relying on a single chat or repe
 
 ## Resume order
 1. Re-read live repositories and issue status; compare deployed commit and timer health to this checkpoint. Verify reboot/logout persistence and owner stop/start recovery if not already evidenced.
-2. Establish authenticated, revocable operational request/result transport for detailed private results, versioned reviewed job definitions and controlled deployment. Test end-to-end with synthetic data before confidential workloads. Prefer the simplest proven mechanism compatible with normal chat and existing connectors.
+2. Reuse the existing public typed-job channel for synthetic and non-sensitive tasks. Extend tested job contracts and reviewed deployment; develop authenticated confidential data transport independently when needed. No additional private repository is a prerequisite.
 3. Extend OCI adapter with real resource availability/usage and billing visibility where supported, distinguishing service limits, free allowances, usage and actual cost. Add scheduled local reports and dashboard integration. Never allocate paid resources without owner approval.
 4. Build archive inventory and ingestion: preserve originals, checksums, manifests, source identifiers, versions, incremental processing, deduplication, failure tracking, searchable metadata and evidence-linked retrieval. Reconcile counts against raw sources rather than assuming summaries are complete.
 5. Build HQ dashboard, provider registry, task queue, health/cost/usage monitoring, encrypted backups and restore verification. Add additional workers, retry/idempotency, cancellation and routing only as needed.
@@ -28,4 +28,7 @@ Read this checkpoint, the core README, control README and latest execution issue
 
 ## Phase 2 continuity verification
 - New conversation independently retrieved all three repositories and submitted [healthcheck job 7](https://github.com/kloudocean-kodex/commandos-execution/issues/7). [Result](https://github.com/kloudocean-kodex/commandos-execution/issues/7#issuecomment-7394264933) passed; GitHub creation-to-closure interval 17 seconds. This verifies a fresh fixed-job round trip, not reboot persistence or deployed commit attestation.
-- [Universal Bridge acceptance gates](universal-bridge-acceptance.md) committed. Dedicated private queue is the proposed next step; not enrolled or deployed. Current connector does not expose repository creation or visibility mutation. Owner enrollment required before private workloads. No runtime code changes made.
+- [Universal Bridge acceptance gates](universal-bridge-acceptance.md) committed. The original private-queue proposal was superseded by the repository visibility decision below. No runtime code changes made.
+
+## Repository visibility decision — 2026-12-04
+All existing repositories remain public during development and proof of capabilities. No fourth private repository is required. Reuse the existing execution transport for typed non-sensitive jobs, use synthetic fixtures for full workflow demonstrations, and keep sensitive data in access-controlled runtime storage. Confidential data retrieval remains a separate capability to prove, not a prerequisite for further implementation. See the revised [acceptance gates](universal-bridge-acceptance.md). No repository visibility changes, new infrastructure or expenditure authorized by this checkpoint.
