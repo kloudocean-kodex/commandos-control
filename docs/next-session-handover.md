@@ -1,17 +1,16 @@
 # CommandOS next-session handover — December 5, 2026
-Read [master roadmap](commandos-master-roadmap.md), [expanded operating contract](operating-contract.md), and the chronological [checkpoint](checkpoint-2026-12-04.md). Repositories core/control/execution under kloudocean-kodex. Refresh branch heads, actual runs, open PRs and live state before modifying. Never treat older entries as latest state.
-## Evidence baseline — December 5, 2026
-- Live Nexus runtime 2823d1348c8d6be792f70e9fb5dfacd7e6b49b3e; timer-only second release, reboot persistence and HQ tracking demonstrated.
-- Golden boot-volume backup available; isolated on-target failed candidate restoration passed. Actual production failure, independent boot restoration and cross-provider DR not demonstrated.
-- Latest previously verified CI 102 development / 56 staged tests on both architectures: https://github.com/kloudocean-kodex/commandos-core/actions/runs/47518619406 .
-- Protected approval workflow run 47517991614 passed; actual API evidence review comment empty and rejected by validator; read-only evidence rehearsal 47518619353 passed. No live remote approval consumption.
-- Typed OCI discovery job 24 passed; detailed usage, billing and entitlement unverified.
-- Public homepage GrowthEngine pilot passed; daily default-branch schedule registered, first push-triggered run 47518732795 passed; clock-triggered repeat unverified.
-- Scoped OCI federation read proof; owner native Run Command administration demonstrated separately. No general external write entitlement assumed.
-- MEMORY archive inventory candidate 09a1545130cb75b3307abb32a602925cc5057c36 committed; CI status recorded separately. No real archive imported.
-## Resume
-1. Remote release approval durable consumption and private results, independent restore, entitlement reconciliation.
-2. MEMORY local inventory candidate, then format import, source-level coverage report, private retrieval; actual archive location/access not yet established.
-3. GrowthEngine live client metrics and recurring service delivery; client rulebook spreadsheet pilot, revenue pipeline, content studio.
-4. VISION authorized browser enrollment; UNIVERSAL integrations; MAXIMUS quotas; INTELLIGENCE routing and HQ unified visibility; persistent task orchestration and AI departments.
-5. Update evidence and outcomes after each task. No new infrastructure spend, no secrets/private data in public Git, no redundant permanent environments, no pretending full history is retrieved. Do not repeat completed tests without reason. Distinguish candidate, CI, installed runtime and real business outcome.
+Read [master roadmap](commandos-master-roadmap.md), [operating contract](operating-contract.md), [chronological checkpoint](checkpoint-2026-12-04.md), and the owner's separate private master handover in the authorized knowledge intake folder. Do not publish private source identifiers, messages, client dossiers or commercial data here. Refresh live evidence before modifications.
+## Last verified engineering state
+- Nexus runtime 2823d1348c8d6be792f70e9fb5dfacd7e6b49b3e. Persistent timers, two live upgrades, reboot persistence and HQ tracking demonstrated. Golden backup available, isolated rollback passed; independent restore and live production failure recovery not demonstrated.
+- Approval marker 47517991614 succeeded; missing binding rejected by read-only rehearsal 47518619353. Genuine positive approval, durable consumption, live enrollment and private result transport pending.
+- OCI discovery job 24 passed; billing, actual entitlements and quotas pending.
+- Latest verified candidate 09a1545130cb75b3307abb32a602925cc5057c36, CI https://github.com/kloudocean-kodex/commandos-core/actions/runs/47520356778 : 107 development / 56 staged tests on both architectures. Not installed.
+- GrowthEngine daily schedule registered, initial push-triggered run 47518732795 passed; clock-triggered run unverified.
+- Private historical text indexing prototype demonstrated in prior chat processing environment. Original archives and initial client requirements located; private artifacts not yet permanently deployed or confirmed backed up. Private handover contains source inventory and coverage gaps.
+- Existing external scheduled monitoring expanded to include archive intake and broader client coverage without extra slots; saved configuration verified previously, subsequent executions unverified.
+## Resume priorities
+1. Private persistent ingestion, retrieval and result transport; recover/rebuild index and maintain per-source manifest, record counts, hashes, cursor, errors and coverage. Preserve originals, no destructive deduplication. Backfill authorized business sources then incremental changes.
+2. Concurrent client and lead onboarding, historical commitments and opportunity reconciliation, source-linked rulebooks and measurable client outcomes. First end-to-end delivery proof does not block other clients. Keep private data separate. Verify actual recipient, lifecycle, consent and scope before external actions.
+3. Complete authenticated release consumption, independent restoration and resource/cost accounting.
+4. Authorized browser/media/document and link acquisition with terminal/retry status per source; reusable APIs/MCP; model routing and cost ceilings, supported provider fallbacks; persistent task orchestration, live HQ, specialist employees, growth/reporting, content and revenue.
+5. Keep both private handover and sanitized engineering records current. Distinguish discovered, retrieved, indexed, verified, deployed and measured outcome. No new spending, secrets/public client data, quota evasion or needless permanent environments. No guarantee of complete access or unlimited resources.
