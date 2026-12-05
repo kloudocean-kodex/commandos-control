@@ -18,3 +18,10 @@ Read [master roadmap](commandos-master-roadmap.md), [operating contract](operati
 ## Fresh continuation verification — December 5, 2026
 - [Typed healthcheck job 26](https://github.com/kloudocean-kodex/commandos-execution/issues/26#issuecomment-7442157546) closed passed, 64 seconds from submission to closure. This confirms current fixed-job bridge responsiveness, not comprehensive runtime health or private ingestion deployment.
 - Private source discovery advanced; actual parsing and persistent confidential transport remain pending. Source identifiers and commercial details stay in private handover. Existing external scheduler inventory and Cloudflare identity read verified; full resource inventory and job outputs not revalidated. No production change, new spend or scheduler.
+
+
+## 2026-12-05 — Private ingestion verification checkpoint
+- Executed bounded local archive/JSON text ingestion with source provenance, SHA-256 manifest and SQLite FTS5 search; integrity and retrieval checks passed. Original records and duplicate occurrences retained. Verified an owner-only private backup against storage checksum. Business source IDs, metrics, content and recovery queue remain in private handover only.
+- Connector download ceiling confirmed at 256 MiB. Oversized sources and attachment contents remain pending. Persistent authorized server-side streaming, tenant access controls, checkpointed incremental ingestion, and deployment verification remain acceptance gates. No production rollout or new spend in this checkpoint.
+- Existing monitoring configuration audited and two schedules updated in place for intake baseline and source reconciliation; execution under revised instructions remains unverified. No fresh Oracle or Cloudflare runtime status established.
+- Next: establish authorized read-only private intake on runtime, reconcile all source counts and deploy a bounded pilot with evidence-linked outputs and verified outcomes. Do not interpret the private backup as a live worker or complete historical intelligence.
