@@ -1,26 +1,17 @@
-# CommandOS next-session handover — 2026-12-04
-
-## Read first
-- [Master roadmap and acceptance contract](commandos-master-roadmap.md)
-- [Permanent technical checkpoint](checkpoint-2026-12-04.md)
-- Repositories: https://github.com/kloudocean-kodex/commandos-core ; https://github.com/kloudocean-kodex/commandos-control ; https://github.com/kloudocean-kodex/commandos-execution .
-- Read current branch heads, open work, relevant source files, actual CI and execution evidence before modifying anything. The technical checkpoint is chronological; later results supersede earlier pending states. Recover relevant project chat history and document unavailable sources explicitly.
-
-## Last recorded evidence
-- Nexus01 Ubuntu ARM64, 2 OCPUs, 12 GB RAM, 100 GB storage. Installed Phase 2 revision 29a0d5a74ae31ac3548c34ac88ce0f246bbd2ff6 per owner evidence; 54 staged tests passed and timer active at installation. Refresh live state.
-- Phase 3 development branch phase3/native-api-proof, 72 development tests and 54 staging tests passed on hosted CI run 47293935130; verify current head before use.
-- GitHub OIDC to OCI RPST exchange and scoped signed GetInstance succeeded; ListInstances denied in run 47293333871. This is not general federated administrator authorization.
-- Native OCI Run Command root execution was demonstrated by owner; separate from external federated read proof.
-- Typed healthcheck #14 passed; OCI discovery #15 passed in 77 seconds, no detailed entitlement report retrieved.
-- scripts/reconcile_release.py exists, tested in hosted CI, but not installed, scheduled or included in the existing staging manifest. It is not yet an unattended release controller.
-
-## Resume immediately
-1. Implement persistent release enrollment/reconciliation using the existing worker and reviewed immutable release states, retaining independent owner-authorized recovery. Verify actual update, same-revision idempotence, failed-candidate rollback and restart persistence. Avoid unnecessary manual steps; request only missing authorization or access.
-2. Implement access-controlled result retrieval and independent backup/restore. Keep all three existing repositories public; no fourth repo required. No raw secrets, personal archives or client data in public repositories/issues/logs.
-3. Parallelize public-data website audit, IT opportunity research and MAXIMUS entitlement audit pilots. Integrate real authorized sources and verify results before labeling workflows operational.
-4. Continue UNIVERSAL, VISION, MEMORY, INTELLIGENCE, HQ, task scheduling, AI employees, EVOLUTION, GrowthEngine and Revenue Engine as specified in master roadmap. Use supported APIs, MCP, CLI, browser, cloud/local workers and mature open-source tools. Research actual allowances, terms, quota, cost and trial expiry; no additional spend without owner approval. Model subscriptions are not assumed to grant API access.
-5. For MEMORY, inventory conversations/files/attachments and research across authorized sources; preserve originals, hashes, provenance, counts, missing imports and access boundaries. A checkpoint is not a complete chat archive.
-6. Keep permanent evidence and acceptance gates current. Distinguish design, implementation, CI pass, deployment and live repeatable operation. No arbitrary completion percentage, world-best claim or guaranteed delivery date without evidence.
-
-## Operating objective
-Build an owner-controlled, free-first, interoperable, continuously improving digital organization for ProddyG and KloudOcean (Sixth Vision is a client). Maximize legitimate use of existing platforms, reduce repetitive interventions, deterministic computation before AI, measurable business results before architectural perfection. Never redo completed work unnecessarily. Keep the original chats; use this handover, master roadmap and checkpoint together. This document contains no credentials and does not archive the full conversation.
+# CommandOS next-session handover — December 5, 2026
+Read [master roadmap](commandos-master-roadmap.md), [expanded operating contract](operating-contract.md), and the chronological [checkpoint](checkpoint-2026-12-04.md). Repositories core/control/execution under kloudocean-kodex. Refresh branch heads, actual runs, open PRs and live state before modifying. Never treat older entries as latest state.
+## Evidence baseline — December 5, 2026
+- Live Nexus runtime 2823d1348c8d6be792f70e9fb5dfacd7e6b49b3e; timer-only second release, reboot persistence and HQ tracking demonstrated.
+- Golden boot-volume backup available; isolated on-target failed candidate restoration passed. Actual production failure, independent boot restoration and cross-provider DR not demonstrated.
+- Latest previously verified CI 102 development / 56 staged tests on both architectures: https://github.com/kloudocean-kodex/commandos-core/actions/runs/47518619406 .
+- Protected approval workflow run 47517991614 passed; actual API evidence review comment empty and rejected by validator; read-only evidence rehearsal 47518619353 passed. No live remote approval consumption.
+- Typed OCI discovery job 24 passed; detailed usage, billing and entitlement unverified.
+- Public homepage GrowthEngine pilot passed; daily default-branch schedule registered, first push-triggered run 47518732795 passed; clock-triggered repeat unverified.
+- Scoped OCI federation read proof; owner native Run Command administration demonstrated separately. No general external write entitlement assumed.
+- MEMORY archive inventory candidate 09a1545130cb75b3307abb32a602925cc5057c36 committed; CI status recorded separately. No real archive imported.
+## Resume
+1. Remote release approval durable consumption and private results, independent restore, entitlement reconciliation.
+2. MEMORY local inventory candidate, then format import, source-level coverage report, private retrieval; actual archive location/access not yet established.
+3. GrowthEngine live client metrics and recurring service delivery; client rulebook spreadsheet pilot, revenue pipeline, content studio.
+4. VISION authorized browser enrollment; UNIVERSAL integrations; MAXIMUS quotas; INTELLIGENCE routing and HQ unified visibility; persistent task orchestration and AI departments.
+5. Update evidence and outcomes after each task. No new infrastructure spend, no secrets/private data in public Git, no redundant permanent environments, no pretending full history is retrieved. Do not repeat completed tests without reason. Distinguish candidate, CI, installed runtime and real business outcome.
