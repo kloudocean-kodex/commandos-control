@@ -1,36 +1,41 @@
 #!/usr/bin/env bash
-# Run on enrolled Ubuntu Nexus through OCI Run Command or SSH.
-# Installs distro rclone only if missing. Never prints or transfers tokens.
+# OCI Run Command / SSH on enrolled Ubuntu Nexus. No secret output.
 set -euo pipefail
 if [[ $(hostname) == cloudshell* || -n ${OCI_CLOUD_SHELL:-} ]]; then
-  echo 'Wrong host: run on persistent Nexus VM, not OCI Cloud Shell.' >&2; exit 2
+  echo WRONG_HOST; exit 2
 fi
-if ! getent passwd ubuntu >/dev/null || [[ ! -d /home/ubuntu/commandos ]]; then
-  echo 'Expected enrolled Ubuntu runtime missing; stop.' >&2; exit 2
-fi
-if ! command -v apt-get >/dev/null; then
-  echo 'Expected Ubuntu package manager unavailable; stop.' >&2; exit 2
-fi
-if ! command -v rclone >/dev/null; then
-  if [[ $(id -u) -eq 0 ]]; then
-    apt-get update -qq
-    apt-get install -y --no-install-recommends rclone
-  else
-    sudo -n apt-get update -qq
-    sudo -n apt-get install -y --no-install-recommends rclone
-  fi
+if ! getent passwd ubuntu >/dev/null; then
+  echo UBUNTU_ACCOUNT_MISSING; exit 2
 fi
 if [[ $(id -u) -eq 0 ]]; then
-  as_runtime=(runuser -u ubuntu --)
-elif [[ $(id -un) == ubuntu ]]; then
+  admin=()
+else
+  if ! sudo -n true; then echo EXISTING_ADMIN_ACCESS_UNAVAILABLE; exit 2; fi
+  admin=(sudo -n)
+fi
+home=$(getent passwd ubuntu | cut -d: -f6)
+if ! "${admin[@]}" test -d "$home/commandos"; then
+  echo EXPECTED_RUNTIME_DIRECTORY_NOT_FOUND_WITH_ADMIN_ACCESS; exit 2
+fi
+if ! command -v apt-get >/dev/null; then
+  echo EXPECTED_PACKAGE_MANAGER_MISSING; exit 2
+fi
+if ! command -v rclone >/dev/null; then
+  "${admin[@]}" apt-get update -qq
+  "${admin[@]}" apt-get install -y --no-install-recommends rclone
+fi
+if [[ $(id -un) == ubuntu ]]; then
   as_runtime=()
+elif [[ $(id -u) -eq 0 ]]; then
+  as_runtime=(runuser -u ubuntu --)
 else
   as_runtime=(sudo -n -H -u ubuntu --)
 fi
 "${as_runtime[@]}" rclone version
-if "${as_runtime[@]}" rclone listremotes | grep -Fxq 'commandos-drive:'; then
-  echo 'COMMANDOS_DRIVE_REMOTE_EXISTS; do not overwrite'
+remotes=$("${as_runtime[@]}" rclone listremotes)
+if grep -Fxq 'commandos-drive:' <<< "$remotes"; then
+  echo COMMANDOS_DRIVE_REMOTE_EXISTS
 else
-  echo 'COMMANDOS_DRIVE_REMOTE_NOT_ENROLLED'
+  echo COMMANDOS_DRIVE_REMOTE_NOT_ENROLLED
 fi
-echo 'COMMANDOS_DRIVE_PREFLIGHT_OK'
+echo COMMANDOS_DRIVE_PREFLIGHT_OK
