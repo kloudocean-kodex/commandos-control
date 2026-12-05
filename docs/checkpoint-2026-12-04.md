@@ -162,3 +162,5 @@ Owner screenshot and direct GitHub REST run [47517991614](https://github.com/klo
 
 ## Cross-conversation audit and expanded scope — December 5, 2026
 Reconciled older roadmap, README and handover against latest evidence; added generic operating contract covering authorized archives, browser/video, model routing, quotas, client workflow/SEO/AEO/GEO, content, revenue and maintenance. Raw private archive not received and full older chats not accessible. MEMORY whole-file inventory candidate 09a1545130cb75b3307abb32a602925cc5057c36 committed on development branch; no real archive scanned or deployment. No new paid resources, permissions or production runtime changes. Next: verify candidate CI, import private archive, actual client metrics, release consumption and private transport.
+
+MEMORY inventory CI verified: [run 47520356778](https://github.com/kloudocean-kodex/commandos-core/actions/runs/47520356778), x86-64 and ARM64 both 107/107 development and 56/56 staging tests passed; duplicate preservation, symlink skips, manifest permissions, no overwrite and streaming fixtures passed. Production runtime unchanged; actual archive ingestion pending.
