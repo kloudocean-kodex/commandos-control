@@ -14,3 +14,7 @@ Read [master roadmap](commandos-master-roadmap.md), [operating contract](operati
 3. Complete authenticated release consumption, independent restoration and resource/cost accounting.
 4. Authorized browser/media/document and link acquisition with terminal/retry status per source; reusable APIs/MCP; model routing and cost ceilings, supported provider fallbacks; persistent task orchestration, live HQ, specialist employees, growth/reporting, content and revenue.
 5. Keep both private handover and sanitized engineering records current. Distinguish discovered, retrieved, indexed, verified, deployed and measured outcome. No new spending, secrets/public client data, quota evasion or needless permanent environments. No guarantee of complete access or unlimited resources.
+
+## Fresh continuation verification — December 5, 2026
+- [Typed healthcheck job 26](https://github.com/kloudocean-kodex/commandos-execution/issues/26#issuecomment-7442157546) closed passed, 64 seconds from submission to closure. This confirms current fixed-job bridge responsiveness, not comprehensive runtime health or private ingestion deployment.
+- Private source discovery advanced; actual parsing and persistent confidential transport remain pending. Source identifiers and commercial details stay in private handover. Existing external scheduler inventory and Cloudflare identity read verified; full resource inventory and job outputs not revalidated. No production change, new spend or scheduler.
