@@ -2,6 +2,7 @@
 """Reconcile one synthetic ATLAS request from raw GitHub issue comment pages."""
 
 import argparse
+import hashlib
 import json
 import sys
 from datetime import datetime
@@ -24,7 +25,9 @@ from plan_reconcile import (
 from verify_result import verify
 
 
-def reconcile(comments: list[dict], issue: int, dispatch_id: int) -> dict:
+def reconcile(
+    comments: list[dict], issue: int, dispatch_id: int, *, private_evidence: Path | None = None
+) -> dict:
     issue_url = f"https://api.github.com/repos/{REPO}/issues/{issue}"
     comments = [
         c for c in comments
@@ -89,6 +92,15 @@ def reconcile(comments: list[dict], issue: int, dispatch_id: int) -> dict:
             raise ValueError("signed completion predates the dispatch")
         state["result_comment_id"] = result["id"]
         state["signed_statement"] = signed
+    if private_evidence is not None:
+        signed = state["signed_statement"]
+        if signed is None:
+            raise ValueError("private evidence requires a verified signed result")
+        with private_evidence.open("rb") as artifact:
+            actual_digest = hashlib.file_digest(artifact, "sha256").hexdigest()
+        if actual_digest != signed["evidence_sha256"]:
+            raise ValueError("private evidence SHA-256 disagrees with the signed result")
+        state["private_evidence_verified"] = True
     return state
 
 
@@ -97,10 +109,11 @@ def main() -> None:
     parser.add_argument("--issue", type=int, required=True)
     parser.add_argument("--dispatch-comment-id", type=int, required=True)
     parser.add_argument("--comments", type=Path, required=True, help="Raw GitHub REST comment pages")
+    parser.add_argument("--private-evidence", type=Path, help="Original evidence file retrieved privately")
     args = parser.parse_args()
     try:
         comments = flatten(json.loads(args.comments.read_text(encoding="utf-8-sig")))
-        result = reconcile(comments, args.issue, args.dispatch_comment_id)
+        result = reconcile(comments, args.issue, args.dispatch_comment_id, private_evidence=args.private_evidence)
     except (OSError, ValueError) as exc:
         parser.exit(2, f"REJECT: {exc}\n")
     print(json.dumps(result, indent=2))

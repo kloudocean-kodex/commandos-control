@@ -1,7 +1,10 @@
 import functools
+import hashlib
 import json
 import subprocess
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 import plan_reconcile
@@ -70,10 +73,12 @@ class ReconcileTest(unittest.TestCase):
         body = f"<!-- atlas-request:{REQUEST} state=done -->\n<!-- atlas-result:{canonical} sig={signature} -->"
         return comment(10000004, body, "cursor", 1210556, "cursor")
 
-    def reconcile(self, comments):
+    def reconcile(self, comments, *, private_evidence=None):
         verifier = functools.partial(verify_result.verify, public_pem=self.public_key)
         with patch.object(reconcile_result, "verify", verifier):
-            return reconcile_result.reconcile(comments, ISSUE, self.dispatch["id"])
+            return reconcile_result.reconcile(
+                comments, ISSUE, self.dispatch["id"], private_evidence=private_evidence
+            )
 
     def test_historical_poll_leaves_freshness_enforced_for_dispatch(self):
         envelope, _, _, reason = plan_reconcile.build_envelope(self.dispatch, plan_reconcile.REPO, ISSUE)
@@ -88,6 +93,21 @@ class ReconcileTest(unittest.TestCase):
         state = self.reconcile(self.comments + [self.result_comment()])
         self.assertEqual(state["signed_statement"]["status"], "ok")
         self.assertFalse(state["private_evidence_verified"])
+
+    def test_private_evidence_matches_only_the_verified_signed_digest(self):
+        payload = b"original synthetic evidence\n"
+        result = self.result_comment(evidence_sha256=hashlib.sha256(payload).hexdigest())
+        comments = self.comments + [result]
+        with tempfile.TemporaryDirectory() as directory:
+            artifact = Path(directory) / "evidence.txt"
+            artifact.write_bytes(payload)
+            state = self.reconcile(comments, private_evidence=artifact)
+            self.assertTrue(state["private_evidence_verified"])
+            with self.assertRaisesRegex(ValueError, "requires a verified signed result"):
+                self.reconcile(self.comments, private_evidence=artifact)
+            artifact.write_bytes(payload.rstrip())
+            with self.assertRaisesRegex(ValueError, "SHA-256 disagrees"):
+                self.reconcile(comments, private_evidence=artifact)
 
     def test_manual_and_cross_issue_markers_are_ignored(self):
         manual = dict(self.result_comment(), performed_via_github_app=None)

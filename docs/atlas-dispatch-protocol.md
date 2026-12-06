@@ -77,7 +77,7 @@ gh api --paginate --slurp 'repos/kloudocean-kodex/commandos-control/issues/2/com
 python3 .github/atlas/reconcile_result.py --issue 2 --dispatch-comment-id 7453932384 --comments comments.json
 ```
 
-The JSON output has a `signed_statement` only after independent verification. Check that its `status` is `ok` before reporting successful execution. Compare independently retrieved evidence bytes with the signed digest before reporting private evidence verification.
+The JSON output has a `signed_statement` only after independent verification. Check that its `status` is `ok` before reporting successful execution. Supply `--private-evidence /path/to/original` to compare the original bytes with the signed digest. The reconciler reports a digest mismatch as an error and never prints the evidence bytes.
 
 Accept a result only if **all** hold:
 1. The comment is on the `reply_to` issue of the request, **author login** is `kloudocean-kodex`, and `performed_via_github_app.slug` is `cursor` (a browser-typed comment has `null`).
@@ -122,5 +122,5 @@ The private key exists only on the ATLAS computer (mode 0600) and is never poste
 ## 8. Acceptance gates
 
 - **G1 independent dispatch passed for the synthetic ping.** [Connector dispatch](https://github.com/kloudocean-kodex/commandos-control/issues/2#issuecomment-7453932384), [Actions run](https://github.com/kloudocean-kodex/commandos-control/actions/runs/47624699884), [transport receipt](https://github.com/kloudocean-kodex/commandos-control/issues/2#issuecomment-7453935734), [worker acknowledgement](https://github.com/kloudocean-kodex/commandos-control/issues/2#issuecomment-7453948209).
-- **G3 authenticated result signature passed for the synthetic ping.** The [signed result](https://github.com/kloudocean-kodex/commandos-control/issues/2#issuecomment-7453958460) verified against the reconstructed request and pinned Ed25519 public key. The private evidence digest requires a separate byte-for-byte check.
+- **G3 authenticated result and private evidence passed for the synthetic ping.** The [signed result](https://github.com/kloudocean-kodex/commandos-control/issues/2#issuecomment-7453958460) verified against the reconstructed request and pinned Ed25519 public key. The original artifact was retrieved through the private ATLAS chat and independently matched the signed SHA-256 digest.
 - **G2, G4, G5 and G6 remain open for the updated routine.** They cover concurrent replay and duplicate suppression, invalid or unauthorized dispatches, provider usage measurement, and a signing key rotation drill.
