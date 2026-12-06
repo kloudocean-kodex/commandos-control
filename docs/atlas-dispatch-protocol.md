@@ -1,6 +1,6 @@
 # ATLAS dispatch protocol (`commandos.task/v1` → `commandos.result/v1`)
 
-Status: **proposed, untested until the acceptance gates below pass.** No automatic dispatch is claimed until then.
+Status: **independent synthetic ping verified on December 6, 2026.** See the acceptance gates for the remaining live checks.
 Scope: **public repository — synthetic, non-client tasks only.** Never put client data, credentials, URLs with secrets or private content in a task or a result.
 
 ## 1. Flow
@@ -69,6 +69,16 @@ Denied by construction: shell or arbitrary commands, secrets, purchases, writes 
 Duplicate, invalid or rejected requests produce **no** ATLAS comment (only a private ledger entry). A `### Grok Bot` comment, any comment from the Cursor app, or any comment not starting with `/atlas-dispatch` never triggers the relay (loop prevention).
 
 ## 6. Verifying a result (CommandOS, Nexus, a Dot, or a human)
+
+Read the raw comment pages through the GitHub REST API to retain the GitHub App identities. The read-only reconciliation command reconstructs the historical dispatch, checks the transport receipt and acknowledgement, and verifies the result if it exists. OpenSSL must be on the executable search path.
+
+```bash
+gh api --paginate --slurp 'repos/kloudocean-kodex/commandos-control/issues/2/comments' > comments.json
+python3 .github/atlas/reconcile_result.py --issue 2 --dispatch-comment-id 7453932384 --comments comments.json
+```
+
+The JSON output has a `signed_statement` only after independent verification. Check that its `status` is `ok` before reporting successful execution. Compare independently retrieved evidence bytes with the signed digest before reporting private evidence verification.
+
 Accept a result only if **all** hold:
 1. The comment is on the `reply_to` issue of the request, **author login** is `kloudocean-kodex`, and `performed_via_github_app.slug` is `cursor` (a browser-typed comment has `null`).
 2. `request_id` in the statement equals the request id of the dispatch (`gha-<comment_id of your /atlas-dispatch comment>`), and the relay comment's `Envelope sha256` equals `envelope_sha256` in the statement.
@@ -88,7 +98,7 @@ openssl pkeyutl -verify -pubin -inkey atlas-result-signing.pub -rawin -in statem
 # expected output: "Signature Verified Successfully"
 ```
 A successful signature does **not** by itself establish the human-readable outcome or the private evidence bytes. Those stay unverified unless the bytes are checked separately against `evidence_sha256`.
-4. At most one `state=done` comment exists for that request id; later ones are replays and must be ignored.
+4. Exactly one trusted `state=accepted` comment precedes one trusted `state=done` comment for that request ID. Report additional trusted markers as a reconciliation error.
 
 ### Public key (verification only)
 `key_id`: `atlas-ed25519-7f3340af6d20c63b` — first 16 hex chars of SHA-256 over the raw 32-byte Ed25519 public key.
@@ -109,5 +119,8 @@ The private key exists only on the ATLAS computer (mode 0600) and is never poste
 - Settings → Actions → General: Workflow permissions = *Read repository contents*; Fork pull request workflows = *Require approval for all outside collaborators*.
 - Standard GitHub-hosted runners only. No self-hosted runners on this public repository.
 
-## 8. Acceptance gates (none passed yet)
-G1 independent dispatch · G2 concurrent replay and duplicate suppression · G3 authenticated result verification (including tamper, wrong-key, wrong-request, and the unsigned summary / evidence-bytes limits) · G4 negative dispatch (bad kind/field/host, non-owner, manual comment, self-asserted origin, edited comment, conflicting hash, loop) · G5 usage measurement · G6 key rotation drill.
+## 8. Acceptance gates
+
+- **G1 independent dispatch passed for the synthetic ping.** [Connector dispatch](https://github.com/kloudocean-kodex/commandos-control/issues/2#issuecomment-7453932384), [Actions run](https://github.com/kloudocean-kodex/commandos-control/actions/runs/47624699884), [transport receipt](https://github.com/kloudocean-kodex/commandos-control/issues/2#issuecomment-7453935734), [worker acknowledgement](https://github.com/kloudocean-kodex/commandos-control/issues/2#issuecomment-7453948209).
+- **G3 authenticated result signature passed for the synthetic ping.** The [signed result](https://github.com/kloudocean-kodex/commandos-control/issues/2#issuecomment-7453958460) verified against the reconstructed request and pinned Ed25519 public key. The private evidence digest requires a separate byte-for-byte check.
+- **G2, G4, G5 and G6 remain open for the updated routine.** They cover concurrent replay and duplicate suppression, invalid or unauthorized dispatches, provider usage measurement, and a signing key rotation drill.

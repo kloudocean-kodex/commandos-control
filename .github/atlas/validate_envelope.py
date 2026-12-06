@@ -21,9 +21,12 @@ FIELDS = {"schema", "task_id", "request_id", "issued_at", "kind", "params", "rep
 SYSTEMS = {"chatgpt-dot", "github-actions", "nexus", "manual"}
 
 
+class ValidationError(ValueError):
+    pass
+
+
 def fail(msg: str) -> None:
-    print("REJECT:", msg, file=sys.stderr)
-    sys.exit(2)
+    raise ValidationError(msg)
 
 
 def check_params(kind: str, p: dict) -> None:
@@ -38,8 +41,7 @@ def check_params(kind: str, p: dict) -> None:
             fail("url host not allowlisted or not plain https")
 
 
-def main(now=None) -> None:
-    raw = sys.stdin.buffer.read()
+def canonicalize(raw: bytes, *, now: datetime | None = None) -> bytes:
     if len(raw) > MAX_BYTES:
         fail("envelope too large")
     try:
@@ -77,7 +79,16 @@ def main(now=None) -> None:
     if not (isinstance(o, dict) and set(o) == {"system", "actor"} and o["system"] in SYSTEMS
             and isinstance(o["actor"], str) and re.match(r"^[A-Za-z0-9._@:-]{1,64}$", o["actor"])):
         fail("origin")
-    sys.stdout.write(json.dumps(d, sort_keys=True, separators=(",", ":"), ensure_ascii=False))
+    return json.dumps(d, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+
+
+def main() -> None:
+    try:
+        canonical = canonicalize(sys.stdin.buffer.read())
+    except ValidationError as exc:
+        print("REJECT:", exc, file=sys.stderr)
+        sys.exit(2)
+    sys.stdout.buffer.write(canonical)
 
 
 if __name__ == "__main__":
