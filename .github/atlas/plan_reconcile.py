@@ -17,11 +17,11 @@ import argparse
 import hashlib
 import json
 import re
-import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
 
+from extract_fence import extract_task
 from validate_envelope import canonicalize
 
 OWNER = "kloudocean-kodex"
@@ -34,7 +34,7 @@ ACTIONS_ID = 15368
 CURSOR_SLUG = "cursor"
 CURSOR_ID = 1210556
 MAX_EMITTED = 100
-STAMP = re.compile(r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.\d+)?Z$")
+STAMP = re.compile(r"^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})(?:\.[0-9]+)?Z$")
 RELAY_MARK = re.compile(
     r"<!-- atlas-relay:(gha-\d+) sha=([0-9a-f]{64}) http=([0-9]{3}) "
     r"issued_at=(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z) -->"
@@ -68,9 +68,9 @@ ALLOWED_REASONS = {
     "not a connector dispatch",
     "edited comment",
     "conflicting envelope hash for request id",
+    "conflicting snapshots for comment id",
     "invalid request",
 }
-HERE = Path(__file__).resolve().parent
 
 
 def reject(msg: str) -> None:
@@ -119,37 +119,17 @@ def merge_event(comments: list[dict], event: object) -> list[dict]:
     return comments + [comment]
 
 
-def script(name: str, data: bytes) -> tuple[int, bytes, str]:
-    result = subprocess.run(
-        [sys.executable, str(HERE / name)],
-        input=data,
-        capture_output=True,
-        check=False,
-    )
-    return result.returncode, result.stdout, result.stderr.decode("utf-8", "replace").strip()
-
-
-def allowed_reason(stderr: str) -> str:
-    if stderr.startswith("REJECT:"):
-        message = stderr.split(":", 1)[1].strip().splitlines()[0].strip()
-        if message in ALLOWED_REASONS:
-            return message
-    return "invalid request"
-
-
 def collect_receipts(comments: list[dict]) -> dict[str, dict]:
     state: dict[str, dict] = {}
     for comment in comments:
         body = comment.get("body")
         if not isinstance(body, str):
             continue
-        slug, app_id, _owner = app_identity(comment)
+        slug, app_id, app_owner = app_identity(comment)
         login = (comment.get("user") or {}).get("login") if isinstance(comment.get("user"), dict) else None
-        if slug == ACTIONS_SLUG and app_id == ACTIONS_ID:
-            for request_id, sha, http, _issued in RELAY_MARK.findall(body):
-                slot = state.setdefault(request_id, {})
-                slot["sha"] = sha
-                slot["http"] = http
+        if (slug, app_id, app_owner, login) == (ACTIONS_SLUG, ACTIONS_ID, "github", "github-actions[bot]"):
+            for request_id, sha, http, issued in RELAY_MARK.findall(body):
+                state.setdefault(request_id, {}).setdefault("relay", set()).add((sha, issued, http))
             for comment_id in REJECT_MARK.findall(body):
                 state.setdefault("gha-" + comment_id, {})["rejected"] = True
             for comment_id in HOLD_MARK.findall(body):
@@ -173,7 +153,7 @@ def candidate(comment: dict) -> bool:
 
 
 def build_envelope(
-    comment: dict, repo: str, issue: int, *, historical: bool = False
+    comment: dict, repo: str, issue: int, *, historical: bool = False, now: datetime | None = None
 ) -> tuple[bytes | None, str | None, str | None, str]:
     """Return envelope bytes, sha, issued_at, and a reason when envelope is None."""
     slug, app_id, owner = app_identity(comment)
@@ -183,81 +163,90 @@ def build_envelope(
     updated = norm_stamp(comment.get("updated_at"))
     if created is None or updated is None:
         return None, None, None, "issued_at must be YYYY-MM-DDTHH:MM:SSZ"
-    if created != updated:
+    if comment["created_at"] != comment["updated_at"]:
         return None, None, None, "edited comment"
-    code, raw, err = script("extract_fence.py", comment["body"].encode("utf-8"))
-    if code != 0:
-        return None, None, None, allowed_reason(err)
-    try:
-        task = json.loads(raw)
-    except ValueError:
-        return None, None, None, "not JSON"
-    user = comment["user"]
-    stamped = {
-        "schema": task.get("schema"),
-        "task_id": task.get("task_id"),
-        "kind": task.get("kind"),
-        "params": task.get("params"),
-        "request_id": "gha-" + str(comment["id"]),
-        "issued_at": created,
-        "reply_to": {"repo": repo, "issue": issue},
-        "origin": {"system": "chatgpt-dot", "actor": user["login"]},
-    }
     # Historical verification reconstructs the original bytes without extending
     # the ten-minute delivery window. Dispatch planning uses the current clock.
     try:
-        reference_time = datetime.fromisoformat(created.removesuffix("Z") + "+00:00") if historical else None
+        _, task = extract_task(comment["body"])
+        stamped = {
+            **task,
+            "request_id": "gha-" + str(comment["id"]),
+            "issued_at": created,
+            "reply_to": {"repo": repo, "issue": issue},
+            "origin": {"system": "chatgpt-dot", "actor": comment["user"]["login"]},
+        }
+        reference_time = datetime.fromisoformat(created.removesuffix("Z") + "+00:00") if historical else now
         canonical = canonicalize(json.dumps(stamped).encode("utf-8"), now=reference_time)
     except ValueError as exc:
-        return None, None, None, allowed_reason(f"REJECT: {exc}")
+        reason = str(exc)
+        return None, None, None, reason if reason in ALLOWED_REASONS else "invalid request"
     digest = hashlib.sha256(canonical).hexdigest()
     return canonical, digest, created, ""
 
 
-def plan(comments: list[dict], repo: str, issue: int, config_ok: bool, out_dir: Path) -> list[dict]:
+def plan(
+    comments: list[dict], repo: str, issue: int, config_ok: bool, out_dir: Path,
+    *, now: datetime | None = None,
+) -> list[dict]:
     out_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
     comments = [item for item in comments if type(item.get("id")) is int and item["id"] > 0]
     comments.sort(key=lambda item: item["id"])
     receipts = collect_receipts(comments)
-    emitted: list[dict] = []
+    snapshots = {}
+    conflicts = set()
     for comment in comments:
-        if not candidate(comment):
-            continue
-        request_id = "gha-" + str(comment["id"])
+        if candidate(comment):
+            comment_id = comment["id"]
+            snapshot = (comment["body"], comment.get("created_at"), comment.get("updated_at"), app_identity(comment))
+            previous, _ = snapshots.setdefault(comment_id, (snapshot, comment))
+            if previous != snapshot:
+                conflicts.add(comment_id)
+
+    emitted: list[dict] = []
+    for comment_id, (_, comment) in snapshots.items():
+        request_id = f"gha-{comment_id}"
         prior = receipts.get(request_id, {})
         if prior.get("rejected") or prior.get("worker"):
             continue
-        envelope, digest, issued_at, reason = build_envelope(comment, repo, issue)
+        relay = prior.get("relay", ())
+        accepted = any(status == "200" for _, _, status in relay)
+        if comment_id in conflicts:
+            envelope, digest, issued_at, reason = None, None, None, "conflicting snapshots for comment id"
+        else:
+            envelope, digest, issued_at, reason = build_envelope(comment, repo, issue, now=now)
         if envelope is None:
-            if prior.get("sha") and prior.get("http") == "200":
+            if accepted:
                 continue
-            emitted.append({"comment_id": comment["id"], "action": "reject", "request_id": request_id, "reason": reason})
-        elif prior.get("sha") and prior["sha"] != digest:
+            emitted.append({"comment_id": comment_id, "action": "reject", "request_id": request_id, "reason": reason})
+        elif any((sha, issued) != (digest, issued_at) for sha, issued, _ in relay):
             emitted.append({
-                "comment_id": comment["id"],
+                "comment_id": comment_id,
                 "action": "reject",
                 "request_id": request_id,
                 "reason": "conflicting envelope hash for request id",
             })
-        elif prior.get("sha") == digest and prior.get("http") == "200":
+        elif accepted:
+            continue
+        elif any(status not in {"000", "408", "429"} and not status.startswith("5") for _, _, status in relay):
             continue
         elif not config_ok:
             if prior.get("hold"):
                 continue
             emitted.append({
-                "comment_id": comment["id"],
+                "comment_id": comment_id,
                 "action": "hold",
                 "request_id": request_id,
                 "sha": digest,
                 "issued_at": issued_at,
             })
         else:
-            name = "envelope-" + str(comment["id"]) + ".json"
+            name = f"envelope-{comment_id}.json"
             path = out_dir / name
             path.write_bytes(envelope)
             path.chmod(0o600)
             emitted.append({
-                "comment_id": comment["id"],
+                "comment_id": comment_id,
                 "action": "post",
                 "request_id": request_id,
                 "sha": digest,
