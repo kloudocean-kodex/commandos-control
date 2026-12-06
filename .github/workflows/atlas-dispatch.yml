@@ -1,7 +1,9 @@
 # ATLAS dispatch relay (Route A).
-# An owner comment "/atlas-dispatch" + one ```json task block on an ISSUE is validated, re-stamped and
-# POSTed to the ATLAS routine webhook. Protocol: docs/atlas-dispatch-protocol.md
+# An owner comment "/atlas-dispatch" + one ```json task block on an ISSUE is validated
+# and POSTed to the ATLAS routine webhook. Protocol: docs/atlas-dispatch-protocol.md
 # Secrets (environment "atlas-dispatch"): ATLAS_WEBHOOK_URL, ATLAS_WEBHOOK_KEY. Never echoed.
+# issued_at is the comment created_at, so a rerun repeats the same envelope bytes.
+# queue: max keeps pending dispatches; each run also reconciles comments that never started.
 name: atlas-dispatch
 
 on:
@@ -9,10 +11,6 @@ on:
     types: [created]          # never "edited": an edit after the fact must not dispatch
 
 permissions: {}               # deny by default; the job grants only what it needs
-
-concurrency:
-  group: atlas-dispatch-issue-${{ github.event.issue.number }}
-  cancel-in-progress: false
 
 jobs:
   dispatch:
@@ -25,76 +23,100 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     environment: atlas-dispatch
+    concurrency:
+      group: atlas-dispatch-issue-${{ github.event.issue.number }}
+      cancel-in-progress: false
+      # queue: max is GitHub's documented multi-pending queue (2026-05-07). actionlint 1.7.12 predates it.
+      queue: max
     permissions:
       contents: read          # checkout of the default branch
-      issues: write           # relay ack comment only
+      issues: write           # list comments and post relay receipts only
     steps:
       - name: Checkout default branch (validator scripts only; never PR code)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Extract, stamp and validate envelope
-        id: prep
-        env:
-          COMMENT_BODY: ${{ github.event.comment.body }}
-          COMMENT_ID: ${{ github.event.comment.id }}
-          ISSUE_NUMBER: ${{ github.event.issue.number }}
-          ACTOR: ${{ github.event.comment.user.login }}
-          REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          reason_file="$RUNNER_TEMP/reject_reason.txt"
-          fail() { echo "valid=false" >> "$GITHUB_OUTPUT"; head -c 200 "$reason_file" 2>/dev/null | tr -d '`@\n' > "$RUNNER_TEMP/reason_clean.txt" || true; exit 0; }
-          printf '%s' "$COMMENT_BODY" | python3 .github/atlas/extract_fence.py > "$RUNNER_TEMP/raw.json" 2> "$reason_file" || fail
-          jq -c --arg rid "gha-${COMMENT_ID}" --arg now "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg actor "$ACTOR" \
-             --arg repo "$REPO" --argjson issue "$ISSUE_NUMBER" \
-             '. + {request_id:$rid, issued_at:$now, reply_to:{repo:$repo,issue:$issue}, origin:{system:"github-actions",actor:$actor}}' \
-             "$RUNNER_TEMP/raw.json" > "$RUNNER_TEMP/stamped.json" 2> "$reason_file" || fail
-          python3 .github/atlas/validate_envelope.py < "$RUNNER_TEMP/stamped.json" > "$RUNNER_TEMP/envelope.json" 2> "$reason_file" || fail
-          {
-            echo "valid=true"
-            echo "sha=$(sha256sum "$RUNNER_TEMP/envelope.json" | cut -d' ' -f1)"
-          } >> "$GITHUB_OUTPUT"
-
-      - name: POST to ATLAS webhook
-        id: send
-        if: steps.prep.outputs.valid == 'true'
+      - name: Validate webhook configuration
+        id: config
         env:
           ATLAS_WEBHOOK_URL: ${{ secrets.ATLAS_WEBHOOK_URL }}
           ATLAS_WEBHOOK_KEY: ${{ secrets.ATLAS_WEBHOOK_KEY }}
         run: |
-          set -uo pipefail
-          # URL and key go to curl via a config on stdin so neither appears in argv or the log.
-          code=$(printf 'url = "%s"\nheader = "Authorization: Bearer %s"\n' "$ATLAS_WEBHOOK_URL" "$ATLAS_WEBHOOK_KEY" | \
-            curl -sS --max-time 20 --retry 2 --retry-all-errors -K - \
-              -H 'Content-Type: application/json' --data-binary @"$RUNNER_TEMP/envelope.json" \
-              -o "$RUNNER_TEMP/resp.json" -w '%{http_code}') || code=000
-          run_uuid=$(jq -r '.runUuid // empty' "$RUNNER_TEMP/resp.json" 2>/dev/null | grep -E '^[0-9a-fA-F-]{36}$' || true)
-          echo "http=${code}" >> "$GITHUB_OUTPUT"
-          echo "run=${run_uuid}" >> "$GITHUB_OUTPUT"
-          echo "webhook http_status=${code} runUuid=${run_uuid:-none}"
-          [ "$code" = "200" ]
+          set -euo pipefail
+          if python3 .github/atlas/check_webhook_config.py; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          fi
 
-      - name: Relay ack comment
-        if: always() && steps.prep.outcome == 'success'
+      - name: Reconcile dispatch comments
+        id: plan
         env:
           GH_TOKEN: ${{ github.token }}
-          VALID: ${{ steps.prep.outputs.valid }}
-          SHA: ${{ steps.prep.outputs.sha }}
-          HTTP: ${{ steps.send.outputs.http }}
-          RUN_UUID: ${{ steps.send.outputs.run }}
-          COMMENT_ID: ${{ github.event.comment.id }}
+          REPO: ${{ github.repository }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
+          CONFIG_OK: ${{ steps.config.outputs.ok }}
         run: |
           set -euo pipefail
-          bt=$'\x60'   # literal backtick for markdown
-          if [ "$VALID" = "true" ]; then
-            body=$(printf '### atlas-dispatch relay\n- Request ID: %sgha-%s%s\n- Envelope sha256: %s%s%s\n- Webhook HTTP status: %s%s%s\n- Routine run: %s%s%s\n\nRelay only. The result arrives from ATLAS in a separate signed comment.\n<!-- atlas-relay:gha-%s -->' \
-              "$bt" "$COMMENT_ID" "$bt" "$bt" "$SHA" "$bt" "$bt" "${HTTP:-not-sent}" "$bt" "$bt" "${RUN_UUID:-n/a}" "$bt" "$COMMENT_ID")
-          else
-            reason=$(cat "$RUNNER_TEMP/reason_clean.txt" 2>/dev/null || echo "invalid request")
-            body=$(printf '### atlas-dispatch relay\n- Comment: %s%s%s\n- Result: **rejected before sending** (%s)\n\nNothing was sent to ATLAS.\n<!-- atlas-relay-rejected:%s -->' \
-              "$bt" "$COMMENT_ID" "$bt" "$reason" "$COMMENT_ID")
+          mkdir -p "$RUNNER_TEMP/plan"
+          gh api --paginate --slurp "repos/${REPO}/issues/${ISSUE_NUMBER}/comments" > "$RUNNER_TEMP/comment-pages.json"
+          python3 .github/atlas/plan_reconcile.py \
+            --comments "$RUNNER_TEMP/comment-pages.json" \
+            --event "${GITHUB_EVENT_PATH}" \
+            --repo "$REPO" \
+            --issue "$ISSUE_NUMBER" \
+            --config-ok "$CONFIG_OK" \
+            --out-dir "$RUNNER_TEMP/plan"
+          echo "dir=$RUNNER_TEMP/plan" >> "$GITHUB_OUTPUT"
+
+      - name: POST planned envelopes
+        id: send
+        env:
+          ATLAS_WEBHOOK_URL: ${{ secrets.ATLAS_WEBHOOK_URL }}
+          ATLAS_WEBHOOK_KEY: ${{ secrets.ATLAS_WEBHOOK_KEY }}
+          CONFIG_OK: ${{ steps.config.outputs.ok }}
+          PLAN_DIR: ${{ steps.plan.outputs.dir }}
+        run: |
+          set -euo pipefail
+          if [ "$CONFIG_OK" != "true" ]; then
+            exit 0
           fi
-          gh issue comment "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --body "$body"
+          if ! python3 .github/atlas/check_webhook_config.py; then
+            python3 .github/atlas/plan_reconcile.py --mark-holds --plan-dir "$PLAN_DIR"
+            exit 0
+          fi
+          python3 .github/atlas/plan_reconcile.py --post-list --plan-dir "$PLAN_DIR" > "$RUNNER_TEMP/post-list.txt"
+          while IFS= read -r name; do
+            [ -n "$name" ] || continue
+            envf="$PLAN_DIR/$name"
+            resp="$envf.resp"
+            code=$(printf 'url = "%s"\nheader = "Authorization: Bearer %s"\n' "$ATLAS_WEBHOOK_URL" "$ATLAS_WEBHOOK_KEY" | \
+              curl -sS --max-time 20 --retry 2 --retry-all-errors -K - \
+                -H 'Content-Type: application/json' --data-binary @"$envf" \
+                -o "$resp" -w '%{http_code}') || code=000
+            case "$code" in
+              [0-9][0-9][0-9]) ;;
+              *) code=000 ;;
+            esac
+            run=$(jq -r '.runUuid // empty' "$resp" 2>/dev/null | grep -E '^[0-9a-fA-F-]{36}$' || true)
+            python3 -c 'import json,sys; json.dump({"outcome":"posted","http":sys.argv[1],"run":sys.argv[2]}, open(sys.argv[3],"w"))' \
+              "$code" "$run" "$envf.status"
+            echo "webhook http_status=${code} runUuid=${run:-none}"
+            rm -f "$resp"
+          done < "$RUNNER_TEMP/post-list.txt"
+
+      - name: Relay receipt comments
+        if: always() && steps.plan.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLAN_DIR: ${{ steps.plan.outputs.dir }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          python3 .github/atlas/plan_reconcile.py --write-receipts --plan-dir "$PLAN_DIR"
+          while IFS= read -r name; do
+            [ -n "$name" ] || continue
+            gh issue comment "$ISSUE_NUMBER" --repo "$REPO" --body-file "$PLAN_DIR/comment-bodies/$name"
+          done < "$PLAN_DIR/receipt-names.txt"
