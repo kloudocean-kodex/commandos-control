@@ -19,7 +19,10 @@ import json
 import re
 import subprocess
 import sys
+from datetime import datetime
 from pathlib import Path
+
+from validate_envelope import canonicalize
 
 OWNER = "kloudocean-kodex"
 REPO = "kloudocean-kodex/commandos-control"
@@ -169,7 +172,9 @@ def candidate(comment: dict) -> bool:
     return slug != CURSOR_SLUG
 
 
-def build_envelope(comment: dict, repo: str, issue: int) -> tuple[bytes | None, str | None, str | None, str]:
+def build_envelope(
+    comment: dict, repo: str, issue: int, *, historical: bool = False
+) -> tuple[bytes | None, str | None, str | None, str]:
     """Return envelope bytes, sha, issued_at, and a reason when envelope is None."""
     slug, app_id, owner = app_identity(comment)
     if slug != CONNECTOR_SLUG or app_id != CONNECTOR_ID or owner != CONNECTOR_OWNER:
@@ -198,9 +203,13 @@ def build_envelope(comment: dict, repo: str, issue: int) -> tuple[bytes | None, 
         "reply_to": {"repo": repo, "issue": issue},
         "origin": {"system": "chatgpt-dot", "actor": user["login"]},
     }
-    code, canonical, err = script("validate_envelope.py", json.dumps(stamped).encode("utf-8"))
-    if code != 0:
-        return None, None, None, allowed_reason(err)
+    # Historical verification reconstructs the original bytes without extending
+    # the ten-minute delivery window. Dispatch planning uses the current clock.
+    try:
+        reference_time = datetime.fromisoformat(created.removesuffix("Z") + "+00:00") if historical else None
+        canonical = canonicalize(json.dumps(stamped).encode("utf-8"), now=reference_time)
+    except ValueError as exc:
+        return None, None, None, allowed_reason(f"REJECT: {exc}")
     digest = hashlib.sha256(canonical).hexdigest()
     return canonical, digest, created, ""
 
