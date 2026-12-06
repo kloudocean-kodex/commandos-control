@@ -1,0 +1,100 @@
+# ATLAS dispatch relay (Route A).
+# An owner comment "/atlas-dispatch" + one ```json task block on an ISSUE is validated, re-stamped and
+# POSTed to the ATLAS routine webhook. Protocol: docs/atlas-dispatch-protocol.md
+# Secrets (environment "atlas-dispatch"): ATLAS_WEBHOOK_URL, ATLAS_WEBHOOK_KEY. Never echoed.
+name: atlas-dispatch
+
+on:
+  issue_comment:
+    types: [created]          # never "edited": an edit after the fact must not dispatch
+
+permissions: {}               # deny by default; the job grants only what it needs
+
+concurrency:
+  group: atlas-dispatch-issue-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  dispatch:
+    if: >-
+      github.event.issue.pull_request == null &&
+      github.event.comment.user.login == 'kloudocean-kodex' &&
+      github.event.comment.author_association == 'OWNER' &&
+      startsWith(github.event.comment.body, '/atlas-dispatch') &&
+      github.event.comment.performed_via_github_app.slug != 'cursor'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    environment: atlas-dispatch
+    permissions:
+      contents: read          # checkout of the default branch
+      issues: write           # relay ack comment only
+    steps:
+      - name: Checkout default branch (validator scripts only; never PR code)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Extract, stamp and validate envelope
+        id: prep
+        env:
+          COMMENT_BODY: ${{ github.event.comment.body }}
+          COMMENT_ID: ${{ github.event.comment.id }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ACTOR: ${{ github.event.comment.user.login }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          reason_file="$RUNNER_TEMP/reject_reason.txt"
+          fail() { echo "valid=false" >> "$GITHUB_OUTPUT"; head -c 200 "$reason_file" 2>/dev/null | tr -d '`@\n' > "$RUNNER_TEMP/reason_clean.txt" || true; exit 0; }
+          printf '%s' "$COMMENT_BODY" | python3 .github/atlas/extract_fence.py > "$RUNNER_TEMP/raw.json" 2> "$reason_file" || fail
+          jq -c --arg rid "gha-${COMMENT_ID}" --arg now "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg actor "$ACTOR" \
+             --arg repo "$REPO" --argjson issue "$ISSUE_NUMBER" \
+             '. + {request_id:$rid, issued_at:$now, reply_to:{repo:$repo,issue:$issue}, origin:{system:"github-actions",actor:$actor}}' \
+             "$RUNNER_TEMP/raw.json" > "$RUNNER_TEMP/stamped.json" 2> "$reason_file" || fail
+          python3 .github/atlas/validate_envelope.py < "$RUNNER_TEMP/stamped.json" > "$RUNNER_TEMP/envelope.json" 2> "$reason_file" || fail
+          {
+            echo "valid=true"
+            echo "sha=$(sha256sum "$RUNNER_TEMP/envelope.json" | cut -d' ' -f1)"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: POST to ATLAS webhook
+        id: send
+        if: steps.prep.outputs.valid == 'true'
+        env:
+          ATLAS_WEBHOOK_URL: ${{ secrets.ATLAS_WEBHOOK_URL }}
+          ATLAS_WEBHOOK_KEY: ${{ secrets.ATLAS_WEBHOOK_KEY }}
+        run: |
+          set -uo pipefail
+          # URL and key go to curl via a config on stdin so neither appears in argv or the log.
+          code=$(printf 'url = "%s"\nheader = "Authorization: Bearer %s"\n' "$ATLAS_WEBHOOK_URL" "$ATLAS_WEBHOOK_KEY" | \
+            curl -sS --max-time 20 --retry 2 --retry-all-errors -K - \
+              -H 'Content-Type: application/json' --data-binary @"$RUNNER_TEMP/envelope.json" \
+              -o "$RUNNER_TEMP/resp.json" -w '%{http_code}') || code=000
+          run_uuid=$(jq -r '.runUuid // empty' "$RUNNER_TEMP/resp.json" 2>/dev/null | grep -E '^[0-9a-fA-F-]{36}$' || true)
+          echo "http=${code}" >> "$GITHUB_OUTPUT"
+          echo "run=${run_uuid}" >> "$GITHUB_OUTPUT"
+          echo "webhook http_status=${code} runUuid=${run_uuid:-none}"
+          [ "$code" = "200" ]
+
+      - name: Relay ack comment
+        if: always() && steps.prep.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VALID: ${{ steps.prep.outputs.valid }}
+          SHA: ${{ steps.prep.outputs.sha }}
+          HTTP: ${{ steps.send.outputs.http }}
+          RUN_UUID: ${{ steps.send.outputs.run }}
+          COMMENT_ID: ${{ github.event.comment.id }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: |
+          set -euo pipefail
+          bt=$'\x60'   # literal backtick for markdown
+          if [ "$VALID" = "true" ]; then
+            body=$(printf '### atlas-dispatch relay\n- Request ID: %sgha-%s%s\n- Envelope sha256: %s%s%s\n- Webhook HTTP status: %s%s%s\n- Routine run: %s%s%s\n\nRelay only. The result arrives from ATLAS in a separate signed comment.\n<!-- atlas-relay:gha-%s -->' \
+              "$bt" "$COMMENT_ID" "$bt" "$bt" "$SHA" "$bt" "$bt" "${HTTP:-not-sent}" "$bt" "$bt" "${RUN_UUID:-n/a}" "$bt" "$COMMENT_ID")
+          else
+            reason=$(cat "$RUNNER_TEMP/reason_clean.txt" 2>/dev/null || echo "invalid request")
+            body=$(printf '### atlas-dispatch relay\n- Comment: %s%s%s\n- Result: **rejected before sending** (%s)\n\nNothing was sent to ATLAS.\n<!-- atlas-relay-rejected:%s -->' \
+              "$bt" "$COMMENT_ID" "$bt" "$reason" "$COMMENT_ID")
+          fi
+          gh issue comment "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --body "$body"
